@@ -91,6 +91,6 @@ h1 .cap{display:block;font-weight:600}
 .qs .g{flex:1;min-width:0}.qs .cap{color:var(--on)}.qs .big{font-size:34px}.qs .sm{font-size:13px;font-weight:600}
 .play{width:56px;height:56px;border-radius:50%;background:var(--bg);display:flex;align-items:center;justify-content:center;flex:none}
 .play svg{width:26px;height:26px;fill:var(--accent)}
-.mgr{display:grid;grid-template-columns:minmax(0,1fr) 72px 72px;gap:8px;align-items:center;padding:4px 0}
-.mgr.m{text-align:center;margin-top:12px}.mgr input{text-align:center}
+.mgr{display:grid;grid-template-columns:minmax(0,1fr) 84px;gap:8px;align-items:center;padding:4px 0}
+.mgr input{text-align:center}
 #hd h1{font-weight:800}
