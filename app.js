@@ -24,18 +24,27 @@ const BODY=[['weight','น้ำหนัก','กก.'],['fat','ไขมัน
 const CARDIO=['วิ่ง','เดินเร็ว','เดินชัน','ปั่นจักรยาน','ว่ายน้ำ','กระโดดเชือก','เครื่องเดินวงรี','กรรเชียงบก','HIIT','เต้น/แอโรบิก'];
 
 /* ---------- ข้อมูล ---------- */
-const mkItem=(ex,sets=3,lo=8,hi=12,w=0)=>({id:uid(),ex,sets,lo,hi,w});
+const mkItem=(ex,sets=3,lo=8,hi=12,w=0,g='')=>({id:uid(),ex,sets,lo,hi,w,g});
+// superset: ท่าที่อยู่ติดกันและมี g เดียวกัน = กลุ่มเดียวกัน
+const blocks=a=>{const o=[];a.forEach((it,i)=>{const b=o[o.length-1];if(b&&it.g&&a[b[0]].g===it.g)b.push(i);else o.push([i])});return o};
+const blockOf=(a,i)=>blocks(a).find(b=>b.includes(+i));
+// กลุ่มที่เหลือท่าเดียวหรือถูกแยกจากกันไม่ใช่ superset อีกต่อไป
+const fixG=a=>{const seen=new Set();blocks(a).forEach(b=>{const g=a[b[0]].g;if(b.length<2)a[b[0]].g='';else if(seen.has(g)){const n=uid();b.forEach(i=>{a[i].g=n})}else seen.add(g)});return a};
+const pairNext=(a,i)=>{const b=blockOf(a,i),n=blockOf(a,b[b.length-1]+1);if(!n)return;const g=a[b[0]].g||uid();b.concat(n).forEach(k=>{a[k].g=g});fixG(a)};
+const unpair=(a,i)=>{blockOf(a,i).forEach(k=>{a[k].g=''})};
+const SST='<span class="sst">SUPERSET</span>';
+const LT=k=>`<span class="lt l${k%3}">${'ABCDEFGHIJ'[k]||k+1}</span>`;
 const fromTpl=t=>({id:uid(),name:t.name,days:t.days.map(([name,s])=>({id:uid(),name,items:s.split(' ').map(x=>{const[e,a,b,c]=x.split(':');return mkItem(e,+a,+b,+c)})}))});
 function fresh(){const p=[fromTpl(TEMPLATES[0]),fromTpl(TEMPLATES[1])];
   return{v:1,custom:[],programs:p,main:p[0].id,weekProg:{},logs:[],cardio:[],body:[],active:null,lastBackup:0,goals:{},mgoal:{},cfg:{cardio:150,db:2,bb:2.5,home:['db','bb','bn','rk']}}}
 const arr=a=>Array.isArray(a)?a.filter(x=>x&&typeof x==='object'):[];
 const str=(s,d='')=>typeof s==='string'?s.slice(0,120):d;
 function normLog(l){return{id:str(l.id)||uid(),date:isDate(l.date)?l.date:today(),name:str(l.name,'เวท'),prog:str(l.prog),day:str(l.day),start:+l.start||0,edit:!!l.edit,
-  items:arr(l.items).map(i=>({id:str(i.id)||uid(),ex:str(i.ex),pid:str(i.pid),lo:int(i.lo),hi:int(i.hi),sets:arr(i.sets).map(s=>({w:num(s.w),r:int(s.r),done:!!s.done}))}))}}
+  items:fixG(arr(l.items).map(i=>({g:str(i.g),id:str(i.id)||uid(),ex:str(i.ex),pid:str(i.pid),lo:int(i.lo),hi:int(i.hi),sets:arr(i.sets).map(s=>({w:num(s.w),r:int(s.r),done:!!s.done}))})))}}
 function norm(o){const f=fresh();if(!o||typeof o!=='object')return f;const c=o.cfg||{};
   const S={v:1,lastBackup:+o.lastBackup||0,
   custom:arr(o.custom).map(e=>({id:str(e.id)||uid(),th:str(e.th),en:str(e.en)||str(e.th)||'Exercise',t:e.t==='i'?'i':'c',m:MUSCLES[e.m]?e.m:'chest',m2:(Array.isArray(e.m2)?e.m2:[]).filter(m=>MUSCLES[m]),eq:(Array.isArray(e.eq)?e.eq:[]).filter(q=>EQUIP[q]),f:str(e.f),custom:1,hide:!!e.hide})),
-  programs:arr(o.programs).map(p=>({id:str(p.id)||uid(),name:str(p.name,'โปรแกรม'),days:arr(p.days).map(d=>({id:str(d.id)||uid(),name:str(d.name,'วัน'),items:arr(d.items).map(i=>({id:str(i.id)||uid(),ex:str(i.ex),sets:Math.min(20,int(i.sets)||1),lo:int(i.lo),hi:int(i.hi),w:num(i.w)}))}))})),
+  programs:arr(o.programs).map(p=>({id:str(p.id)||uid(),name:str(p.name,'โปรแกรม'),days:arr(p.days).map(d=>({id:str(d.id)||uid(),name:str(d.name,'วัน'),items:fixG(arr(d.items).map(i=>({g:str(i.g),id:str(i.id)||uid(),ex:str(i.ex),sets:Math.min(20,int(i.sets)||1),lo:int(i.lo),hi:int(i.hi),w:num(i.w)})))}))})),
   main:str(o.main),weekProg:{},logs:arr(o.logs).map(normLog),
   cardio:arr(o.cardio).map(x=>({id:str(x.id)||uid(),date:isDate(x.date)?x.date:today(),kind:str(x.kind,'คาร์ดิโอ'),min:int(x.min)})),
   body:arr(o.body).filter(x=>isDate(x.date)).map(x=>{const b={id:str(x.id)||uid(),date:x.date};BODY.forEach(([k])=>{if(num(x[k]))b[k]=num(x[k])});return b}),
@@ -73,7 +82,7 @@ const setT=(e,s)=>has(e,'s')?(s.w?F(s.w,2)+' กก. × ':'')+s.r+' วิ':s.w?
 const setsT=(e,sets)=>{const g=[];sets.forEach(s=>{const l=g[g.length-1];if(l&&l.w===s.w)l.r.push(s.r);else g.push({w:s.w,r:[s.r]})});return g.map(x=>(x.w?F(x.w,2)+' กก. × ':'')+x.r.join(', ')+(has(e,'s')?' วิ':x.w?'':' ครั้ง')).join(' / ')};
 const sorted=()=>S.logs.slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.start-b.start);
 // ประวัติของท่า: [{date, sets}] เก่าไปใหม่
-function hist(id,{before,skip}={}){const o=[];for(const l of sorted()){if(l.id===skip||before&&l.date>before)continue;const s=l.items.filter(i=>i.ex===id).flatMap(i=>i.sets);if(s.length)o.push({date:l.date,sets:s})}return o}
+function hist(id,{before,skip}={}){const o=[];for(const l of sorted()){if(l.id===skip||before&&l.date>before)continue;const m=l.items.filter(i=>i.ex===id),s=m.flatMap(i=>i.sets);if(s.length)o.push({date:l.date,sets:s,ss:m.some(i=>i.g)})}return o}
 const lastOf=(id,a)=>{const h=hist(id,{before:a&&a.date,skip:a&&a.id});return h[h.length-1]};
 const stepOf=e=>e.eq[0]==='db'?S.cfg.db:e.eq[0]==='bb'?S.cfg.bb:2.5;
 // ทำครบทุกเซ็ตที่ rep สูงสุดแล้วหรือยัง -> น้ำหนักที่ควรลองครั้งนี้
@@ -85,11 +94,12 @@ const HALF=.5;
 function stats(w){const L=inWk(S.logs,w),o={logs:L,n:L.length,sets:0,reps:0,vol:0,mus:{},ex:new Set(),cardio:inWk(S.cardio,w).reduce((a,c)=>a+c.min,0)};
   const M=m=>o.mus[m]||(o.mus[m]={sets:0,main:0,ind:0,reps:0,vol:0});
   L.forEach(l=>l.items.forEach(i=>{const e=ex(i.ex);o.ex.add(i.ex);i.sets.forEach(s=>{const v=vol(e,s),r=has(e,'s')?0:s.r;o.sets++;o.reps+=r;o.vol+=v;if(e.m){const m=M(e.m);m.sets++;m.main++;m.reps+=r;m.vol+=v}e.m2.forEach(k=>{const m=M(k);m.sets+=HALF;m.ind++})})}));return o}
+const mixT=(ss,p)=>`<br><span class="m warn">${ss?`${p}เล่นแบบปกติ ครั้งนี้ superset`:`${p}เล่นแบบ superset ครั้งนี้ปกติ`} ตัวเลขอาจเทียบกันไม่ตรง</span>`;
 function progress(w){const st=stats(w),end=addD(w,6),out=[];
   st.ex.forEach(id=>{const e=ex(id),h=hist(id,{before:end}),now=h.filter(x=>x.date>=w).flatMap(x=>x.sets),pr=h.filter(x=>x.date<w),p=pr[pr.length-1];
-    const b=best(e,now);if(!p){out.push({e,b,k:'new'});return}
+    const b=best(e,now),ss=h[h.length-1].ss;if(!p){out.push({e,b,ss,k:'new'});return}
     const a=best(e,p.sets),pb=best(e,pr.flatMap(x=>x.sets));
-    out.push({e,b,a,d:p.date,dw:b.w-a.w,k:verdict(e,b,a),pr:cmp(score(e,b),score(e,pb))>0})});
+    out.push({e,b,a,ss,mix:h.some(x=>x.date>=w&&x.ss!==p.ss),d:p.date,dw:b.w-a.w,k:verdict(e,b,a),pr:cmp(score(e,b),score(e,pb))>0})});
   const ord={up:0,same:1,down:2,new:3};return out.sort((x,y)=>ord[x.k]-ord[y.k])}
 const progOf=w=>S.programs.find(p=>p.id===S.weekProg[w])||S.programs.find(p=>p.id===S.main)||S.programs[0];
 
@@ -179,19 +189,25 @@ const shTpls=()=>['เลือกเทมเพลต',(S.programs.map(p=>`<di
 const shSaveT=id=>()=>{const l=S.logs.find(l=>l.id===id);return['บันทึกเป็นเทมเพลต',`<div class="m">เก็บท่า จำนวนเซ็ต rep และน้ำหนักของครั้งนี้ไว้เรียกใช้ครั้งหน้า</div><label class="f">ชื่อเทมเพลต<input id="tn" maxlength="60" value="${E(l.name)}"></label><label class="f">เก็บไว้ใน<select id="tp">${S.programs.map(p=>`<option value="${E(p.id)}">${E(p.name)}</option>`).join('')}<option value="">+ โปรแกรมใหม่</option></select></label><button class="btn" ${A('tsave',id)}>บันทึก</button>`]};
 /* ---------- จดเวท ---------- */
 function mkWork(it,a){const e=ex(it.ex),l=lastOf(it.ex,a),n=it.sets||3;
-  return{id:uid(),ex:it.ex,pid:it.id||'',plan:n,lo:it.lo,hi:it.hi,sets:Array.from({length:n},(_,i)=>{const s=l&&(l.sets[i]||l.sets[l.sets.length-1]);return{w:it.w||(s?s.w:0),r:s?s.r:it.lo||0,done:false}})}}
+  return{id:uid(),ex:it.ex,g:it.g||'',pid:it.id||'',plan:n,lo:it.lo,hi:it.hi,sets:Array.from({length:n},(_,i)=>{const s=l&&(l.sets[i]||l.sets[l.sets.length-1]);return{w:it.w||(s?s.w:0),r:s?s.r:it.lo||0,done:false}})}}
+function ssCard(a,b){const its=b.map(i=>a.items[i]),n=Math.max(...its.map(i=>i.sets.length)),all=its.flatMap(i=>i.sets),d=all.filter(s=>s.done).length;
+  return`<div class="card"><h2><span>${SST}</span><span class="m">${d} / ${all.length} เซ็ต${d===all.length?' <span class="up">✓</span>':''}</span></h2>
+${its.map((it,k)=>{const e=ex(it.ex),l=lastOf(it.ex,a),sug=suggest(e,it,l),ix=b[k];return`<div style="margin-top:10px"><button ${A('exinfo',it.ex)}>${LT(k)}<span class="b">${E(N(e))}</span></button><div class="m">${it.hi?`เป้า ${it.lo}–${it.hi} ${unitR(e)} · `:''}${l?`ครั้งก่อน ${setsT(e,l.sets)}`:'ยังไม่เคยเล่นท่านี้'}</div>${sug&&it.sets.some(s=>!s.done&&s.w!==sug)?`<button class="pill" style="margin-top:6px;white-space:normal" ${A('usesug',ix,sug)}>ครั้งก่อนทำได้ครบ ลอง ${F(sug,2)} กก. แตะเพื่อใช้</button>`:''}<div class="acts"><button ${A('swap',ix)}>เปลี่ยนท่า</button><button ${A('delwo',ix)}>ลบท่า</button></div></div>`}).join('')}
+${Array.from({length:n},(_,j)=>`<div class="rd"><div class="cap">รอบ ${j+1}</div>${its.map((it,k)=>{const s=it.sets[j],e=ex(it.ex),ix=b[k];return s?`<div class="set ss ${s.done?'done':''}">${LT(k)}<span class="nm">${E(N(e))}<br>${unitW(e)}${has(e,'s')?' · วินาที':''}</span><input inputmode="decimal" aria-label="น้ำหนัก ${E(N(e))} รอบ ${j+1}" value="${s.w||''}" placeholder="0" ${C('setw',ix,j)}><input inputmode="numeric" aria-label="${unitR(e)} ${E(N(e))} รอบ ${j+1}" value="${s.r||''}" placeholder="0" ${C('setr',ix,j)}><button class="ck" aria-pressed="${s.done}" aria-label="${E(N(e))} รอบ ${j+1} เสร็จ" ${A('done',ix,j)}>✓</button></div>`:''}).join('')}</div>`).join('')}
+<div class="acts"><button ${A('addrd',b[0])}>+ รอบ</button><button ${A('delrd',b[0])}>− รอบ</button><button ${A('wounpair',b[0])}>แยกออกจากกัน</button>${b[b.length-1]<a.items.length-1?`<button class="up" ${A('wopair',b[0])}>จับคู่กับท่าถัดไป</button>`:''}</div></div>`}
 function vWork(){const a=S.active,done=a.items.reduce((n,i)=>n+i.sets.filter(s=>s.done).length,0),all=a.items.reduce((n,i)=>n+i.sets.length,0);
   let h=`<div class="card"><div class="btns" style="align-items:center"><div style="flex:1"><div class="b">${done} / ${all} เซ็ต</div><div class="bar"><i style="width:${all?done/all*100:0}%"></i></div></div><input type="date" aria-label="วันที่เล่น" style="width:160px" max="${today()}" value="${a.date}" ${C('wodate')}></div></div>`;
-  h+=a.items.map((it,ix)=>{const e=ex(it.ex),l=lastOf(it.ex,a),sug=suggest(e,it,l);
+  h+=blocks(a.items).map(b=>{if(b.length>1)return ssCard(a,b);const ix=b[0],it=a.items[ix],e=ex(it.ex),l=lastOf(it.ex,a),sug=suggest(e,it,l);
     return`<div class="card"><h2><button class="g" ${A('exinfo',it.ex)}>${E(N(e))}<div class="m">${typ(e)} · ${MUSCLES[e.m]||''}</div></button>${it.sets.length&&it.sets.every(s=>s.done)?'<span class="up">✓</span>':''}</h2>
 <div class="m">${it.hi?`เป้า ${it.lo}–${it.hi} ${unitR(e)}<br>`:''}${l?`ครั้งก่อน (${dm(l.date)}): ${setsT(e,l.sets)}`:'ยังไม่เคยเล่นท่านี้'}</div>
 ${sug&&it.sets.some(s=>!s.done&&s.w!==sug)?`<button class="pill" style="margin-top:8px;white-space:normal" ${A('usesug',ix,sug)}>ครั้งก่อนทำได้ครบ ลอง ${F(sug,2)} กก. แตะเพื่อใช้</button>`:''}
 <div class="set m" style="text-align:center"><span>เซ็ต</span><span>${unitW(e)}</span><span>${unitR(e)}</span><span></span></div>
 ${it.sets.map((s,j)=>`<div class="set ${s.done?'done':''}"><span class="m" style="text-align:center">${j+1}</span><input inputmode="decimal" aria-label="น้ำหนักเซ็ต ${j+1}" value="${s.w||''}" placeholder="0" ${C('setw',ix,j)}><input inputmode="numeric" aria-label="${unitR(e)}เซ็ต ${j+1}" value="${s.r||''}" placeholder="0" ${C('setr',ix,j)}><button class="ck" aria-pressed="${s.done}" aria-label="เซ็ต ${j+1} เสร็จ" ${A('done',ix,j)}>✓</button></div>`).join('')}
-<div class="acts"><button ${A('addset',ix)}>+ เซ็ต</button><button ${A('delset',ix)}>− เซ็ต</button><button ${A('swap',ix)}>เปลี่ยนท่า</button><button ${A('delwo',ix)}>ลบท่า</button></div></div>`}).join('');
+<div class="acts"><button ${A('addset',ix)}>+ เซ็ต</button><button ${A('delset',ix)}>− เซ็ต</button><button ${A('swap',ix)}>เปลี่ยนท่า</button><button ${A('delwo',ix)}>ลบท่า</button>${ix<a.items.length-1?`<button class="up" ${A('wopair',ix)}>จับคู่กับท่าถัดไป</button>`:''}</div></div>`}).join('');
   return h+`<button class="btn sec" ${A('addwo')}>+ เพิ่มท่า</button><button class="btn" ${A('finish')}>${a.edit?'บันทึกการแก้ไข':'จบการเล่น'}</button><button class="btn bad" ${A('cancelwo')}>${a.edit?'ยกเลิกการแก้ไข':'ยกเลิกครั้งนี้'}</button>`}
-function shFinish(){const a=S.active,items=a.items.map(i=>({i,e:ex(i.ex),s:i.sets.filter(s=>s.done)})).filter(x=>x.s.length);const un=a.items.reduce((n,i)=>n+i.sets.filter(s=>!s.done).length,0);
-  return['สรุปครั้งนี้',(un?`<div class="m warn">มี ${un} เซ็ตที่ยังไม่ได้กด ✓ จะไม่ถูกบันทึก</div>`:'')+items.map(({i,e,s})=>{const l=lastOf(i.ex,a);let t='<span class="m">ครั้งแรก</span>';if(l){const c=verdict(e,best(e,s),best(e,l.sets));t=c==='up'?'<span class="up">▲ ดีขึ้น</span>':c==='down'?'<span class="down">▼ ลดลง</span>':'<span class="m">เท่าเดิม</span>'}return`<div class="row"><div class="g"><div class="b">${E(N(e))}</div><div class="m">${setsT(e,s)}</div></div>${t}</div>`}).join('')
+const doneItems=a=>fixG(a.items.map(i=>({...i,sets:i.sets.filter(s=>s.done)})).filter(i=>i.sets.length));
+function shFinish(){const a=S.active,items=doneItems(a).map(i=>({i,e:ex(i.ex),s:i.sets}));const un=a.items.reduce((n,i)=>n+i.sets.filter(s=>!s.done).length,0);
+  return['สรุปครั้งนี้',(un?`<div class="m warn">มี ${un} เซ็ตที่ยังไม่ได้กด ✓ จะไม่ถูกบันทึก</div>`:'')+items.map(({i,e,s})=>{const l=lastOf(i.ex,a);let t='<span class="m">ครั้งแรก</span>';if(l){const c=verdict(e,best(e,s),best(e,l.sets));t=c==='up'?'<span class="up">▲ ดีขึ้น</span>':c==='down'?'<span class="down">▼ ลดลง</span>':'<span class="m">เท่าเดิม</span>'}return`<div class="row"><div class="g"><div class="b">${E(N(e))}${i.g?' '+SST:''}</div><div class="m">${setsT(e,s)}</div>${l&&l.ss!==!!i.g?mixT(!!i.g,'ครั้งก่อน').replace('<br>',''):''}</div>${t}</div>`}).join('')
   +(!a.edit&&a.day?`<label class="row"><span class="g">ใช้น้ำหนักวันนี้เป็นน้ำหนักในโปรแกรมครั้งหน้า</span><input type="checkbox" id="upd" checked></label>`:'')+`<button class="btn" ${A('savewo')}>บันทึก</button>`]}
 
 /* ---------- โปรแกรม ---------- */
@@ -203,8 +219,10 @@ function vProg(p){const pl=plan(p),mk=Object.keys(MUSCLES).filter(m=>mgHas(m)||p
 <div class="btns"><button class="btn sec" ${A('progcopy',p.id)}>ทำสำเนา</button><button class="btn sec bad" ${A('progdel',p.id)}>ลบโปรแกรม</button></div>`}
 function goalCard(p,d){const ms=[...new Set(d.items.flatMap(i=>[ex(i.ex).m,...ex(i.ex).m2]))].filter(m=>m&&mgHas(m)),pl=plan(p),low=Object.keys(MUSCLES).filter(m=>mgHas(m)&&!ms.includes(m)&&gstat(m,pl[m]||zero).f<1);
   return`<div class="card"><h2>เป้าของทั้งโปรแกรม <button class="pill" ${A('mgoal')}>ตั้งเป้า</button></h2><div class="m">นับรวมทุกวันใน ${E(p.name)}</div>${planRows(p,ms)}${low.length?`<div class="row"><span class="m">ส่วนอื่นที่ยังไม่ครบ: ${low.map(m=>MUSCLES[m]).join(', ')}</span></div>`:''}</div>`}
-function vDay(p,d){return`<div class="card"><label class="f" style="margin:0">ชื่อวัน<input maxlength="60" value="${E(d.name)}" ${C('dname')}></label></div>`+goalCard(p,d)+d.items.map((it,ix)=>{const e=ex(it.ex),f=(k,l,v,m='numeric')=>`<label>${l}<input inputmode="${m}" value="${v||''}" placeholder="0" ${C('it',ix,k)}></label>`;
-  return`<div class="card"><h2><button class="g" ${A('exinfo',it.ex)}>${E(N(e))}<div class="m">${typ(e)} · ${MUSCLES[e.m]||''}${tagOf(e)}${e.m2.length?`<br>ช่วย: ${e.m2.map(m=>MUSCLES[m]).join(', ')}`:''}</div></button></h2><div class="pi">${f('sets','เซ็ต',it.sets)}${f('lo',(has(e,'s')?'วิ':'rep')+' ต่ำสุด',it.lo)}${f('hi',(has(e,'s')?'วิ':'rep')+' สูงสุด',it.hi)}${f('w',unitW(e),it.w,'decimal')}</div><div class="acts">${ix?`<button ${A('itup',ix)}>↑ เลื่อนขึ้น</button>`:''}<button ${A('itswap',ix)}>เปลี่ยนท่า</button><button ${A('itdel',ix)}>ลบ</button></div></div>`}).join('')
+function vDay(p,d){return`<div class="card"><label class="f" style="margin:0">ชื่อวัน<input maxlength="60" value="${E(d.name)}" ${C('dname')}></label></div>`+goalCard(p,d)+blocks(d.items).map(b=>{const ss=b.length>1,one=b.map((ix,k)=>{const it=d.items[ix],e=ex(it.ex),f=(k,l,v,m='numeric')=>`<label>${l}<input inputmode="${m}" value="${v||''}" placeholder="0" ${C('it',ix,k)}></label>`;
+    return`<div class="${ss?'ssi':''}"><h2><button class="g" ${A('exinfo',it.ex)}>${ss?LT(k):''}${E(N(e))}<div class="m">${typ(e)} · ${MUSCLES[e.m]||''}${tagOf(e)}${e.m2.length?`<br>ช่วย: ${e.m2.map(m=>MUSCLES[m]).join(', ')}`:''}</div></button></h2><div class="pi">${f('sets',ss?'รอบ':'เซ็ต',it.sets)}${f('lo',(has(e,'s')?'วิ':'rep')+' ต่ำสุด',it.lo)}${f('hi',(has(e,'s')?'วิ':'rep')+' สูงสุด',it.hi)}${f('w',unitW(e),it.w,'decimal')}</div><div class="acts">${ss?(k?`<button ${A('itswp',ix)}>↑ สลับลำดับ</button>`:''):ix?`<button ${A('itup',ix)}>↑ เลื่อนขึ้น</button>`:''}<button ${A('itswap',ix)}>เปลี่ยนท่า</button><button ${A('itdel',ix)}>ลบ</button></div></div>`}).join('');
+    const pr=b[b.length-1]<d.items.length-1?`<button class="up" ${A('itpair',b[0])}>จับคู่กับท่าถัดไป</button>`:'';
+    return`<div class="card">${ss?`<h2>${SST}</h2>`:''}${one}<div class="acts">${ss?(b[0]?`<button ${A('itup',b[0])}>↑ เลื่อนทั้งชุด</button>`:'')+`<button ${A('itunpair',b[0])}>แยกออกจากกัน</button>`:''}${pr}</div></div>`}).join('')
   +`<button class="btn" ${A('itadd')}>+ เพิ่มท่า</button><button class="btn bad" ${A('daydel')}>ลบวันนี้ออกจากโปรแกรม</button>`}
 const curDay=()=>{const p=S.programs.find(p=>p.id===V.prog);return p&&p.days.find(d=>d.id===V.day)};
 
@@ -222,7 +240,7 @@ function picker(one,cb,m,pr){PK={q:'',place:'home',t:'all',m:m||'all',p:pr,sel:[
 const shEx=id=>()=>{const e=ex(id),h=hist(id),b=best(e,h.flatMap(x=>x.sets)),alt=allEx().filter(x=>!x.hide&&x.m===e.m&&x.id!==id);
   const y=has(e,'a')?s=>s.w:has(e,'s')||(b&&!b.w)?s=>s.r:e1,l=has(e,'a')?'น้ำหนักช่วยพยุง (กก.)':has(e,'s')?'เวลาสูงสุด (วินาที)':b&&!b.w?'จำนวนครั้งสูงสุด':'น้ำหนักที่ยกได้ 1 ครั้งโดยประมาณ (กก.)';
   return[N(e),`<div style="margin:0 0 10px">${typ(e)}${tagOf(e)}<span class="tag">${e.eq.map(q=>EQUIP[q]).join(' + ')}</span></div><div>กล้ามเนื้อหลัก: <b>${MUSCLES[e.m]||'-'}</b> <span class="m">(นับ 1 เซ็ต)</span></div>${e.m2.length?`<div class="m">กล้ามเนื้อช่วย: ${e.m2.map(m=>MUSCLES[m]).join(', ')} (นับ 0.5 เซ็ต)</div>`:''}<p><a target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent((e.en||e.th)+' proper form')}">ค้นหาวิดีโอสอนท่านี้ใน YouTube</a></p>
-${b?`<h2 style="font-size:16px;margin:16px 0 8px">${l}</h2>${line(h.map(x=>[x.date,y(best(e,x.sets))]),l)}<div class="m" style="margin-top:8px">ดีที่สุด: ${setT(e,b)}</div>${h.slice(-8).reverse().map(x=>`<div class="row"><span class="m">${dl(x.date)}</span><span class="num">${setsT(e,x.sets)}</span></div>`).join('')}`:'<div class="m">ยังไม่มีประวัติของท่านี้</div>'}
+${b?`<h2 style="font-size:16px;margin:16px 0 8px">${l}</h2>${line(h.map(x=>[x.date,y(best(e,x.sets))]),l)}<div class="m" style="margin-top:8px">ดีที่สุด: ${setT(e,b)}</div>${h.slice(-8).reverse().map(x=>`<div class="row"><span class="m">${dl(x.date)}${x.ss?' '+SST:''}</span><span class="num">${setsT(e,x.sets)}</span></div>`).join('')}`:'<div class="m">ยังไม่มีประวัติของท่านี้</div>'}
 <h2 style="font-size:16px;margin:18px 0 4px">ท่าอื่นที่เล่นส่วนเดียวกัน</h2>${alt.sort((a,b)=>isHome(b)-isHome(a)).slice(0,6).map(x=>exRow(x,A('exinfo',x.id),'')).join('')}${e.custom?`<div class="btns"><button class="btn sec" ${A('exedit',e.id)}>แก้ไข</button><button class="btn sec bad" ${A('exdel',e.id)}>ลบท่านี้</button></div>`:''}`]};
 const opt=(o,v)=>Object.entries(o).map(([k,l])=>`<option value="${k}" ${k===v?'selected':''}>${l}</option>`).join('');
 const shExForm=id=>()=>{const e=id?ex(id):{th:'',en:'',m:V.lib.m==='all'?'chest':V.lib.m,m2:[],eq:['db'],f:''};return[id?'แก้ไขท่า':'สร้างท่าเอง',`<label class="f">ชื่อท่า<input id="xn" maxlength="80" value="${E(N(e))}"></label><label class="f">ประเภท<select id="xt">${opt({c:'Compound (หลายข้อต่อ)',i:'Isolation (ข้อต่อเดียว)'},e.t||'c')}</select></label><label class="f">กล้ามเนื้อหลัก<select id="xm">${opt(MUSCLES,e.m)}</select></label><div class="m" style="margin:14px 0 6px">กล้ามเนื้อช่วย (นับ 0.5 เซ็ต) เลือกได้หลายส่วน</div><div class="chips wrap" id="xm2">${Object.entries(MUSCLES).map(([k,l])=>chip(e.m2.includes(k),l,A('xh',k))).join('')}</div><label class="f">อุปกรณ์<select id="xe">${opt(EQUIP,e.eq[0])}</select></label><label class="f">วิธีนับ<select id="xf"><option value="">จำนวนครั้ง</option><option value="s" ${has(e,'s')?'selected':''}>วินาที</option><option value="1" ${has(e,'1')?'selected':''}>จำนวนครั้ง (ดัมเบลลูกเดียว)</option></select></label><button class="btn" ${A('exsave',id||'')}>บันทึก</button>`]};
@@ -234,7 +252,7 @@ const REG=[['อก',['chest'],['chest']],['หลัง',['back'],[]],['ไห�
 const val=(e,s,bw)=>has(e,'s')||bw?s.r:e1(s);
 function trend(from){const ids=new Set(S.logs.filter(l=>l.date>=from).flatMap(l=>l.items.map(i=>i.ex)));return[...ids].map(id=>{const e=ex(id),all=hist(id),h=all.filter(x=>x.date>=from),o={e,n:h.length,k:'new',pct:null,stall:0};
     const B=all.map(x=>best(e,x.sets));let bi=0;B.forEach((b,i)=>{if(cmp(score(e,b),score(e,B[bi]))>0)bi=i});o.stall=B.length-1-bi;
-    o.b=best(e,h[h.length-1].sets);if(h.length<2)return o;o.a=best(e,h[0].sets);o.d=h[0].date;o.k=verdict(e,o.b,o.a);
+    o.b=best(e,h[h.length-1].sets);o.ss=h[h.length-1].ss;o.mix=h[0].ss!==o.ss;if(h.length<2)return o;o.a=best(e,h[0].sets);o.d=h[0].date;o.k=verdict(e,o.b,o.a);
     const bw=!o.a.w&&!o.b.w;if(!has(e,'a')&&(bw||has(e,'s')||o.a.w&&o.b.w)){const v0=val(e,o.a,bw);if(v0)o.pct=(val(e,o.b,bw)/v0-1)*100}return o})}
 function bodyCh(k,from){const a=bodyS().filter(x=>x[k]);if(a.length<2)return null;const n=a[a.length-1],p=a.filter(x=>x.date<=from).pop()||a[0];return n===p?null:{n:n[k],d:n[k]-p[k],from:p.date}}
 const pc=n=>n===null?'':`<span class="${n>.5?'up':n<-.5?'down':'m'}">${sg(n)}%</span>`;
@@ -248,7 +266,7 @@ ${['weight','muscle','fat','waist'].map(k=>{const c=bodyCh(k,from),m=BODY.find(b
   const rg=REG.map(([n,ms,bs])=>({n,s:avg(two.filter(x=>ms.includes(x.e.m))),b:bs.map(k=>[k,bodyCh(k,from)]).filter(x=>x[1])})).filter(x=>x.s!==null||x.b.length);
   if(rg.length)h+=`<div class="card"><h2>แรงเทียบกับขนาด</h2><div class="m">ความแข็งแรงของแต่ละส่วน คู่กับสัดส่วนที่วัดได้</div>${rg.map(x=>`<div class="row"><span class="b">${x.n}</span><span class="num" style="text-align:right">แรง ${pc(x.s)||'<span class="m">ยังไม่มี</span>'}${x.b.map(([k,c])=>`<br><span class="m">${BODY.find(b=>b[0]===k)[1]} ${sg(c.d)} ซม.</span>`).join('')}</span></div>`).join('')}</div>`;
   const st=T.filter(x=>x.stall>=3);if(st.length)h+=`<div class="card"><h2>ท่าที่เริ่มนิ่ง</h2><div class="m">ไม่ทำสถิติใหม่ 3 ครั้งขึ้นไป อาจลองเพิ่ม rep หรือเซ็ต ลดน้ำหนักชั่วคราว หรือเปลี่ยนท่า</div>${st.sort((a,b)=>b.stall-a.stall).map(x=>`<button class="row" ${A('exinfo',x.e.id)}><span class="g b">${E(N(x.e))}</span><span class="num warn">${x.stall} ครั้ง ›</span></button>`).join('')}</div>`;
-  if(two.length)h+=`<div class="card"><h2>พัฒนาการรายท่า</h2><div class="m">ครั้งแรกในช่วงนี้ → ครั้งล่าสุด แตะเพื่อดูกราฟ</div>${byPart(two,avg).map(([n,l,p])=>`<div class="sec"><span>${n}</span><span class="num">${pc(p)}</span></div>`+l.sort((a,b)=>(b.pct??-1e9)-(a.pct??-1e9)).map(x=>`<button class="row" ${A('exinfo',x.e.id)}><span class="g"><span class="b">${E(N(x.e))}</span><br><span class="m">${setT(x.e,x.a)} → ${setT(x.e,x.b)} · ${x.n} ครั้ง</span></span><span class="num">${x.pct===null?{up:'<span class="up">▲ ดีขึ้น</span>',down:'<span class="down">▼ ลดลง</span>',same:'<span class="m">เท่าเดิม</span>'}[x.k]:pc(x.pct)}</span></button>`).join('')).join('')}</div>`;
+  if(two.length)h+=`<div class="card"><h2>พัฒนาการรายท่า</h2><div class="m">ครั้งแรกในช่วงนี้ → ครั้งล่าสุด แตะเพื่อดูกราฟ</div>${byPart(two,avg).map(([n,l,p])=>`<div class="sec"><span>${n}</span><span class="num">${pc(p)}</span></div>`+l.sort((a,b)=>(b.pct??-1e9)-(a.pct??-1e9)).map(x=>`<button class="row" ${A('exinfo',x.e.id)}><span class="g"><span class="b">${E(N(x.e))}</span>${x.ss?' '+SST:''}<br><span class="m">${setT(x.e,x.a)} → ${setT(x.e,x.b)} · ${x.n} ครั้ง</span>${x.mix?mixT(x.ss,'ครั้งแรก'):''}</span><span class="num">${x.pct===null?{up:'<span class="up">▲ ดีขึ้น</span>',down:'<span class="down">▼ ลดลง</span>',same:'<span class="m">เท่าเดิม</span>'}[x.k]:pc(x.pct)}</span></button>`).join('')).join('')}</div>`;
   return h+'<div class="m">% คิดจากน้ำหนักที่น่าจะยกได้ 1 ครั้ง ซึ่งประมาณจากน้ำหนักและจำนวนครั้ง ท่าที่ไม่ใช้น้ำหนักคิดจากจำนวนครั้งหรือวินาที</div>'}
 const vSum=()=>`<div class="chips">${chip(V.sv==='week','รายสัปดาห์',A('sv','week'))}${chip(V.sv==='prog','พัฒนาการ',A('sv','prog'))}</div>`+(V.sv==='week'?vWeek():vProgress());
 function vWeek(){const w=V.week,cur=w===wk(today()),st=stats(w),pv=stats(addD(w,-7)),pg=progress(w),cn=k=>pg.filter(x=>x.k===k).length;
@@ -257,7 +275,7 @@ function vWeek(){const w=V.week,cur=w===wk(today()),st=stats(w),pv=stats(addD(w,
   h+=`<div class="card"><h2>แข็งแรงขึ้นไหม</h2>`;
   if(!pg.length)h+='<div class="m">สัปดาห์นี้ยังไม่มีบันทึกเวท</div>';
   else{const cp=pg.length-cn('new');h+=`<div class="b ${cn('up')>cn('down')?'up':''}" style="margin-bottom:6px">${cp?`ดีขึ้น ${cn('up')} ท่า · เท่าเดิม ${cn('same')} · ลดลง ${cn('down')}`:'ยังไม่มีครั้งก่อนให้เทียบ เริ่มเห็นผลเมื่อเล่นท่าเดิมซ้ำ'}</div><div class="m">เทียบเซ็ตที่ดีที่สุดกับครั้งก่อนที่เล่นท่าเดียวกัน ไม่ว่าจะอยู่โปรแกรมไหน โดยดูทั้งน้ำหนักและจำนวนครั้ง</div>`;
-    h+=byPart(pg).map(([n,l])=>`<div class="sec"><span>${n}</span></div>`+l.map(x=>`<button class="row" ${A('exinfo',x.e.id)}><span class="g"><span class="b">${E(N(x.e))}</span>${x.pr?'<span class="tag" style="color:var(--ink)">สถิติใหม่</span>':''}<br><span class="m">${x.a?setT(x.e,x.a)+' → ':''}${setT(x.e,x.b)}</span></span><span class="num ${x.k==='up'?'up':x.k==='down'?'down':'m'}">${{up:'▲ ',down:'▼ ',same:'เท่าเดิม',new:'ครั้งแรก'}[x.k]}${x.k==='up'||x.k==='down'?(x.dw?sg(x.dw,2)+' กก.':sg(x.b.r-x.a.r,0)+' '+unitR(x.e)):''}</span></button>`).join('')).join('')}
+    h+=byPart(pg).map(([n,l])=>`<div class="sec"><span>${n}</span></div>`+l.map(x=>`<button class="row" ${A('exinfo',x.e.id)}><span class="g"><span class="b">${E(N(x.e))}</span>${x.pr?'<span class="tag" style="color:var(--ink)">สถิติใหม่</span>':''}${x.ss?' '+SST:''}<br><span class="m">${x.a?setT(x.e,x.a)+' → ':''}${setT(x.e,x.b)}</span>${x.mix?mixT(x.ss,'ครั้งก่อน'):''}</span><span class="num ${x.k==='up'?'up':x.k==='down'?'down':'m'}">${{up:'▲ ',down:'▼ ',same:'เท่าเดิม',new:'ครั้งแรก'}[x.k]}${x.k==='up'||x.k==='down'?(x.dw?sg(x.dw,2)+' กก.':sg(x.b.r-x.a.r,0)+' '+unitR(x.e)):''}</span></button>`).join('')).join('')}
   h+=`</div><div class="card"><h2>กล้ามเนื้อที่เล่น <button class="pill" ${A('mgoal')}>ตั้งเป้า</button></h2>`;
   const ms=Object.entries(st.mus).filter(([,m])=>m.sets).sort((a,b)=>b[1].sets-a[1].sets);
   h+=ms.map(([k,m])=>{const q=pv.mus[k]||{sets:0};return gRow(k,{s:m.sets,main:m.main,ind:m.ind})+`<div class="m" style="margin:-6px 0 10px">${m.vol?`ยกรวม ${F(m.vol,0)} กก. · `:''}เซ็ตเทียบสัปดาห์ก่อน ${dt(m.sets-q.sets,1)}</div>`}).join('')||'<div class="m">ยังไม่มีข้อมูล</div>';
@@ -269,7 +287,7 @@ function vWeek(){const w=V.week,cur=w===wk(today()),st=stats(w),pv=stats(addD(w,
   return h}
 function bodyWk(w){const end=addD(w,6),b=bodyS();let o='';BODY.forEach(([k,l,u])=>{const n=b.filter(x=>x[k]&&x.date>=w&&x.date<=end).pop();if(!n)return;const p=b.filter(x=>x[k]&&x.date<w).pop();o+=`<div class="row"><div class="g"><div class="sp"><span>${l}</span><span class="num"><b>${F(n[k])}</b> ${u} <span class="m">${p?sg(n[k]-p[k])+' จาก '+dm(p.date):'ครั้งแรก'}</span></span></div>${gLine(k)}</div></div>`});
   return o||`<div class="m">สัปดาห์นี้ยังไม่ได้วัดสัดส่วน</div>${w===wk(today())?`<button class="btn sec" ${A('bodynew')}>+ วัดใหม่</button>`:''}`}
-const shLog=id=>()=>{const l=S.logs.find(l=>l.id===id);return[l.name,`<div class="m">${dl(l.date)}</div>${l.items.map(i=>{const e=ex(i.ex);return`<div class="row"><div class="g"><div class="b">${E(N(e))}</div><div class="m">${setsT(e,i.sets)}</div></div></div>`}).join('')}<button class="btn" ${A('tplsave',id)}>บันทึกเป็นเทมเพลต</button><div class="btns"><button class="btn sec" ${A('logedit',id)}>แก้ไข</button><button class="btn sec bad" ${A('logdel',id)}>ลบ</button></div>`]};
+const shLog=id=>()=>{const l=S.logs.find(l=>l.id===id);return[l.name,`<div class="m">${dl(l.date)}</div>${blocks(l.items).map(b=>(b.length>1?`<div style="padding-top:12px">${SST}</div>`:'')+b.map((ix,k)=>{const i=l.items[ix],e=ex(i.ex);return`<div class="row"><div class="g"><div class="b">${b.length>1?LT(k):''}${E(N(e))}</div><div class="m">${setsT(e,i.sets)}</div></div></div>`}).join('')).join('')}<button class="btn" ${A('tplsave',id)}>บันทึกเป็นเทมเพลต</button><div class="btns"><button class="btn sec" ${A('logedit',id)}>แก้ไข</button><button class="btn sec bad" ${A('logdel',id)}>ลบ</button></div>`]};
 
 /* ---------- ร่างกาย ---------- */
 const bodyS=()=>S.body.slice().sort((a,b)=>a.date<b.date?-1:1);
@@ -300,19 +318,23 @@ const ACT={
   tplsave(id){open(shSaveT(id))},
   tsave(id){const l=S.logs.find(l=>l.id===id),name=$('#tn').value.trim();if(!name){toast('ใส่ชื่อก่อน');return}
     let p=S.programs.find(p=>p.id===$('#tp').value);if(!p){p={id:uid(),name:'เทมเพลตของฉัน',days:[]};S.programs.push(p);if(!S.programs.some(q=>q.id===S.main))S.main=p.id}
-    p.days.push({id:uid(),name,items:l.items.map(i=>{const e=ex(i.ex),rs=i.sets.map(s=>s.r);return mkItem(i.ex,i.sets.length,i.lo||Math.min(...rs),i.hi||Math.max(...rs),topW(e,i.sets))})});
+    p.days.push({id:uid(),name,items:l.items.map(i=>{const e=ex(i.ex),rs=i.sets.map(s=>s.r);return mkItem(i.ex,i.sets.length,i.lo||Math.min(...rs),i.hi||Math.max(...rs),topW(e,i.sets),i.g)})});
     SH=[];sheet();V.tab='prog';V.prog=p.id;V.day=null;goTop();toast('บันทึกเทมเพลตแล้ว')},
   woopen(){V.wo=true;render(true)},woback(){V.wo=false;render(true)},
   done(i,j){const it=S.active.items[i],s=it.sets[j];if(!s.done&&!s.r){toast('ใส่จำนวนก่อน');return}s.done=!s.done;go()},
   addset(i){const s=S.active.items[i].sets,l=s[s.length-1];s.push({w:l?l.w:0,r:l?l.r:0,done:false});go()},
   delset(i){const s=S.active.items[i].sets;if(s.length>1)s.pop();else toast('เหลือเซ็ตเดียว ใช้ลบท่าแทน');go()},
   usesug(i,w){S.active.items[i].sets.forEach(s=>{if(!s.done){s.w=+w;s.r=S.active.items[i].lo||s.r}});go()},
-  delwo(i){const it=S.active.items[i];if(it.sets.some(s=>s.done)&&!confirm('ลบท่านี้พร้อมเซ็ตที่จดไว้?'))return;S.active.items.splice(i,1);go()},
-  swap(i){const it=S.active.items[i];if(it.sets.some(s=>s.done)&&!confirm('ท่านี้จดไปแล้วบางเซ็ต ถ้าเปลี่ยนท่าเซ็ตเหล่านั้นจะหายไป เปลี่ยนเลยไหม?'))return;picker(true,([id])=>{S.active.items[i]=mkWork({ex:id,sets:it.sets.length,lo:it.lo,hi:it.hi},S.active);go()},ex(it.ex).m)},
+  delwo(i){const it=S.active.items[i];if(it.sets.some(s=>s.done)&&!confirm('ลบท่านี้พร้อมเซ็ตที่จดไว้?'))return;S.active.items.splice(i,1);fixG(S.active.items);go()},
+  swap(i){const it=S.active.items[i];if(it.sets.some(s=>s.done)&&!confirm('ท่านี้จดไปแล้วบางเซ็ต ถ้าเปลี่ยนท่าเซ็ตเหล่านั้นจะหายไป เปลี่ยนเลยไหม?'))return;picker(true,([id])=>{S.active.items[i]=mkWork({ex:id,g:it.g,sets:it.sets.length,lo:it.lo,hi:it.hi},S.active);go()},ex(it.ex).m)},
+  wopair(i){pairNext(S.active.items,i);go()},wounpair(i){unpair(S.active.items,i);go()},
+  addrd(i){const a=S.active.items;blockOf(a,i).forEach(k=>{const s=a[k].sets,l=s[s.length-1];s.push({w:l?l.w:0,r:l?l.r:0,done:false})});go()},
+  delrd(i){const a=S.active.items,b=blockOf(a,i),n=Math.max(...b.map(k=>a[k].sets.length)),t=b.filter(k=>a[k].sets.length===n);if(n<2){toast('เหลือรอบเดียวแล้ว');return}
+    if(t.some(k=>a[k].sets[n-1].done)&&!confirm('รอบสุดท้ายจดไปแล้ว ลบรอบนี้เลยไหม?'))return;t.forEach(k=>a[k].sets.pop());go()},
   addwo(){picker(false,ids=>{ids.forEach(id=>S.active.items.push(mkWork(newItem(id),S.active)));go()})},
   finish(){if(!S.active.items.some(i=>i.sets.some(s=>s.done))){toast('ยังไม่มีเซ็ตที่กด ✓');return}open(shFinish)},
   savewo(){const a=S.active,u=$('#upd'),upd=u&&u.checked;
-    const items=a.items.map(i=>({...i,sets:i.sets.filter(s=>s.done)})).filter(i=>i.sets.length);
+    const items=doneItems(a);
     if(upd){const p=S.programs.find(p=>p.id===a.prog),d=p&&p.days.find(d=>d.id===a.day);if(d)items.forEach(i=>{const t=d.items.find(x=>x.id===i.pid&&x.ex===i.ex);if(t)t.w=topW(ex(i.ex),i.sets)})}
     const g={...a,items,edit:false};
     S.logs=S.logs.filter(l=>l.id!==a.id).concat(g);S.active=null;V.wo=false;SH=[];const ok=save();sheet();V.week=wk(g.date);V.sv='week';V.tab='sum';render(true);if(ok)toast('บันทึกแล้ว')},
@@ -330,8 +352,11 @@ const ACT={
   dayadd(id){const p=S.programs.find(p=>p.id===id),d={id:uid(),name:'วันที่ '+(p.days.length+1),items:[]};p.days.push(d);V.day=d.id;goTop()},
   dayup(id,i){const d=S.programs.find(p=>p.id===id).days;i=+i;[d[i-1],d[i]]=[d[i],d[i-1]];go()},
   daydel(){if(!confirm('ลบวันนี้ออกจากโปรแกรม? ประวัติการเล่นยังอยู่'))return;const p=S.programs.find(p=>p.id===V.prog);p.days=p.days.filter(d=>d.id!==V.day);V.day=null;goTop()},
-  itup(i){const a=curDay().items;i=+i;[a[i-1],a[i]]=[a[i],a[i-1]];go()},
-  itdel(i){curDay().items.splice(i,1);go()},
+  itup(i){const a=curDay().items,B=blocks(a),k=B.findIndex(b=>b.includes(+i));if(k<1)return;const mv=a.splice(B[k][0],B[k].length);a.splice(B[k-1][0],0,...mv);go()},
+  itswp(i){const a=curDay().items;i=+i;[a[i-1],a[i]]=[a[i],a[i-1]];go()},
+  itpair(i){const a=curDay().items;pairNext(a,i);const b=blockOf(a,i),n=a[b[0]].sets;b.forEach(k=>{a[k].sets=n});go();toast('จับคู่เป็น superset แล้ว')},
+  itunpair(i){unpair(curDay().items,i);go()},
+  itdel(i){curDay().items.splice(i,1);fixG(curDay().items);go()},
   itswap(i){const it=curDay().items[i];picker(true,([id])=>{it.ex=id;it.w=lastW(id);go()},ex(it.ex).m)},
   itadd(){picker(false,ids=>{ids.forEach(id=>curDay().items.push(newItem(id)));go();const p=S.programs.find(p=>p.id===V.prog),o=plan(p);toast([...new Set(ids.map(id=>ex(id).m))].filter(mgHas).map(m=>MUSCLES[m]+': '+gstat(m,o[m]).t).join(' · ')||'เพิ่มท่าแล้ว')},'all',S.programs.find(p=>p.id===V.prog))},
   // คลังท่า
@@ -376,7 +401,7 @@ const CH={
   wodate(x,y,v){if(isDate(v)&&v<=today())S.active.date=v;go()},
   pname(id,y,v){S.programs.find(p=>p.id===id).name=v.trim()||'โปรแกรม';go()},
   dname(x,y,v){curDay().name=v.trim()||'วัน';go()},
-  it(i,k,v){const t=curDay().items[i];t[k]=k==='w'?num(v):int(v);if(k==='sets')t.sets=Math.min(20,Math.max(1,t.sets));if(k==='lo'&&t.hi<t.lo)t.hi=t.lo;if(k==='hi'&&t.lo>t.hi)t.lo=t.hi;go()},
+  it(i,k,v){const t=curDay().items[i];t[k]=k==='w'?num(v):int(v);if(k==='sets'){t.sets=Math.min(20,Math.max(1,t.sets));const a=curDay().items;blockOf(a,i).forEach(x=>{a[x].sets=t.sets})}if(k==='lo'&&t.hi<t.lo)t.hi=t.lo;if(k==='hi'&&t.lo>t.hi)t.lo=t.hi;go()},
   tm(x,y,v){V.tm=v;render()},
   cfg(k,y,v){const n=num(v);if(n)S.cfg[k]=n;go();sheet()}
 };
